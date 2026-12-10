@@ -6,7 +6,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core) {
   'use strict'
 
-  const APP_VERSION = '1.0.0'
+  const APP_VERSION = '1.0.1'
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
@@ -736,7 +736,7 @@
     return `<div class="dose-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="dose-chart-title dose-chart-desc"><title id="dose-chart-title">${escapeHtml(labels.visualOverview)}</title><desc id="dose-chart-desc">${escapeHtml(labels.visualOverviewReading)}</desc><style>.chart-grid{stroke:#d7dee8;stroke-width:1}.chart-tick,.chart-label,.chart-role,.chart-mean,.chart-axis{font-family:Arial,sans-serif;fill:#27364a}.chart-tick{font-size:13px}.chart-label{font-size:13px;font-weight:700}.chart-role{font-size:11px}.chart-mean{font-size:11px;font-weight:700}.chart-axis{font-size:14px;font-weight:700}</style>${grid}<line x1="${left}" y1="${top}" x2="${left}" y2="${top + plotHeight}" stroke="#67768a"/><line x1="${left}" y1="${top + plotHeight}" x2="${width - right}" y2="${top + plotHeight}" stroke="#67768a"/><text x="18" y="${top + plotHeight / 2}" transform="rotate(-90 18 ${top + plotHeight / 2})" text-anchor="middle" class="chart-axis">${escapeHtml(labels.visualScore)}</text>${blockLines}${marks}<circle class="chart-legend-point" cx="${left}" cy="${height - 12}" r="6" fill="#0072B2"/><text x="${left + 12}" y="${height - 8}" class="chart-role">${escapeHtml(labels.independentExperiment)}</text><line x1="${left + 190}" y1="${height - 12}" x2="${left + 228}" y2="${height - 12}" stroke="#111827" stroke-width="5"/><text x="${left + 238}" y="${height - 8}" class="chart-role">${escapeHtml(labels.engineMean)}</text></svg><div class="sr-only"><h3>${escapeHtml(labels.chartData)}</h3>${accessibleTable}</div></div>`
   }
 
-  function buildPrimaryColumnSvg(experiment, analysis, labels, pt) {
+  function buildPrimaryColumnSvg(experiment, analysis, labels, pt, standalone = false) {
     const protocol = analysis?.protocol
     const descriptive = analysis?.descriptive
     const comparisons = analysis?.primaryComparisons
@@ -807,7 +807,17 @@
     })
     const table = htmlTable([labels.treatment, labels.mean, labels.sd, labels.biologicalN, labels.adjustedP, labels.decision], rows)
     const reference = groups.find(group => group.treatmentIndex === referenceIndex)?.treatment || protocol.primaryReferenceTreatment || '-'
-    return `<div class="column-chart"><svg viewBox="0 0 ${width} ${height}" style="min-width:${width}px" role="img" aria-labelledby="column-chart-title column-chart-desc"><title id="column-chart-title">${escapeHtml(labels.columnChart)}</title><desc id="column-chart-desc">${escapeHtml(`${labels.columnChartReading} ${labels.columnMeaning}. ${labels.reference}: ${reference}. ${labels.dunnettLegend}.`)}</desc><style>.column-grid{stroke:#d7dee8;stroke-width:1}.column-tick,.column-label,.column-value,.column-n,.column-axis{font-family:Arial,sans-serif;fill:#27364a}.column-tick{font-size:13px}.column-label{font-size:13px;font-weight:700}.column-value,.column-n{font-size:11px}.column-axis{font-size:14px;font-weight:700}.column-bar{fill:#4f8fba;stroke:#24587a;stroke-width:1}.reference-bar{fill:#8799aa}.error-bar{stroke:#17202a;stroke-width:2}.dunnett-marker{font-family:Arial,sans-serif;font-size:26px;font-weight:800;fill:#962f2f}</style>${grid}<line x1="${left}" y1="${top}" x2="${left}" y2="${top + plotHeight}" stroke="#67768a"/><line x1="${left}" y1="${baselineY}" x2="${width - right}" y2="${baselineY}" stroke="#67768a"/><text x="20" y="${top + plotHeight / 2}" transform="rotate(-90 20 ${top + plotHeight / 2})" text-anchor="middle" class="column-axis">${escapeHtml(labels.visualScore)}</text>${marks}<text x="${left}" y="${height - 10}" class="column-n">${escapeHtml(`${labels.reference}: ${reference}; ${labels.columnMeaning}; ${labels.dunnettLegend}`)}</text></svg><div class="sr-only"><h3>${escapeHtml(labels.chartData)}</h3>${table}</div></div>`
+    const rootAttributes = standalone
+      ? `xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="column-chart-title column-chart-desc"`
+      : `viewBox="0 0 ${width} ${height}" style="min-width:${width}px" role="img" aria-labelledby="column-chart-title column-chart-desc"`
+    const svg = `<svg ${rootAttributes}><title id="column-chart-title">${escapeHtml(labels.columnChart)}</title><desc id="column-chart-desc">${escapeHtml(`${labels.columnChartReading} ${labels.columnMeaning}. ${labels.reference}: ${reference}. ${labels.dunnettLegend}.`)}</desc><style>.column-grid{stroke:#d7dee8;stroke-width:1}.column-tick,.column-label,.column-value,.column-n,.column-axis{font-family:Arial,sans-serif;fill:#27364a}.column-tick{font-size:13px}.column-label{font-size:13px;font-weight:700}.column-value,.column-n{font-size:11px}.column-axis{font-size:14px;font-weight:700}.column-bar{fill:#4f8fba;stroke:#24587a;stroke-width:1}.reference-bar{fill:#8799aa}.error-bar{stroke:#17202a;stroke-width:2}.dunnett-marker{font-family:Arial,sans-serif;font-size:26px;font-weight:800;fill:#962f2f}</style>${grid}<line x1="${left}" y1="${top}" x2="${left}" y2="${top + plotHeight}" stroke="#67768a"/><line x1="${left}" y1="${baselineY}" x2="${width - right}" y2="${baselineY}" stroke="#67768a"/><text x="20" y="${top + plotHeight / 2}" transform="rotate(-90 20 ${top + plotHeight / 2})" text-anchor="middle" class="column-axis">${escapeHtml(labels.visualScore)}</text>${marks}<text x="${left}" y="${height - 10}" class="column-n">${escapeHtml(`${labels.reference}: ${reference}; ${labels.columnMeaning}; ${labels.dunnettLegend}`)}</text></svg>`
+    if (standalone) return svg
+    return `<div class="column-chart">${svg}<div class="sr-only"><h3>${escapeHtml(labels.chartData)}</h3>${table}</div></div>`
+  }
+
+  function buildPrimaryColumnChartSvg(experiment, analysis, lang) {
+    const pt = lang === 'pt'
+    return buildPrimaryColumnSvg(experiment, analysis, reportLabels(pt), pt, true)
   }
 
   function reportGlossary(labels, pt) {
@@ -1045,6 +1055,6 @@
     buildPopulationCsv, buildValidationCsv, buildBlockAnovaCsv, buildPrimaryComparisonsCsv, buildControlResponseCsv,
     buildTrendCsv, buildDiagnosticsResidualsCsv, buildDiagnosticsInfluenceCsv, buildInterpretationCsv, buildStudyDesignCsv,
     buildShareFile, buildShareTextFile, canShareFiles, shareFiles,
-    APP_VERSION, buildReportHtml, validPngBase64, safeFilename
+    APP_VERSION, buildReportHtml, buildPrimaryColumnChartSvg, validPngBase64, safeFilename
   }
 })

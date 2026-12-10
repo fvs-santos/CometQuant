@@ -209,7 +209,8 @@ remains immutable historical evidence for the retired one-way protocol. R is
 never loaded by the browser application.
 
 Playwright also runs the extracted Python engine inside real Pyodide and checks
-the rendered v4 reference results, explicit repetition selection and three generated charts.
+the rendered v4 reference results, explicit repetition selection and the
+generated charts, including the primary-means PNG in the analysis ZIP package.
 
 ## Deployment And Offline Behavior
 
@@ -262,6 +263,21 @@ and storage eviction remain part of the real-device checklist.
 - Friedman, arcsine-sqrt transformation and linear dose regression remain dormant implementations without an advanced-mode UI and are outside the v4 runtime contract.
 
 ## Changelog
+
+### 1.0.1 — Primary-means chart in the analysis package
+
+- The analysis ZIP now includes `charts/primary_means.png`, a PNG rendering of
+  the Dunnett-annotated primary-means column chart already embedded as SVG in
+  the exported HTML report. It is rasterized from the same SVG at export time,
+  so the standalone file matches the report without duplicating chart logic in
+  the statistical engine.
+- The chart is generated on demand when a ZIP is exported and is not persisted;
+  experiments, analysis results and the `analysisSchemaVersion: 4` contract are
+  unchanged. When the column chart is not estimable (for example, fewer than
+  three independent experiments), the PNG is omitted exactly as the report
+  omits the chart.
+- Offline shell cache bumped to `cometquant-shell-v28` so installed clients
+  receive the updated export code consistently.
 
 ### 1.0.0 — First public release
 

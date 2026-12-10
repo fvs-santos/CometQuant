@@ -766,6 +766,30 @@ Continuidade de 16/09/2026 (indicador de viabilidade celular):
 - `npx playwright test` passou 31/31 em `chromium-pixel-7` e 31/31 em `webkit-iphone`, incluindo o novo cenario dedicado (`experiment-flow.spec.js`, "records and persists the cell viability indicator from the summary screen": altera o indicador no resumo, confirma persistencia em `localStorage`, sobrevive a `page.reload()` renavegando ate o resumo, e confirma o campo no JSON exportado). O unico teste que falhou na primeira rodada paralela do Chromium (`runs the extracted Python engine in Pyodide with reference results`) e o mesmo cenario historicamente sensivel a disputa de download do CDN sob paralelismo (ja documentado em continuidades anteriores); passou ao ser repetido isoladamente, sem relacao com esta mudanca.
 - README.md (schema v7, novo paragrafo sobre o indicador, limitacao reescrita, changelog 2.4.0) e este MEMORY.md foram atualizados.
 
+Continuidade de 10/12/2026 (PNG do grafico de medias primarias no pacote):
+
+### Motivacao
+
+- O pacote ZIP de analise ja incluia tres PNGs (`block_scores.png`, `primary_differences.png`, `class_distribution.png`), mas o grafico de colunas "Medias da analise principal" (media +/- DP, com asteriscos de Dunnett) existia apenas como SVG embutido no relatorio HTML.
+- Decisao: rasterizar o mesmo SVG no momento da exportacao, preservando identidade visual com o relatorio e evitando duplicar logica de grafico no motor Python.
+
+### Implementacao
+
+- `js/export.js`: `buildPrimaryColumnSvg` ganhou o modo `standalone`; nova funcao exportada `buildPrimaryColumnChartSvg(experiment, analysis, lang)` retorna o `<svg>` autonomo com `xmlns`, `width`/`height` e `viewBox`, ou `''` quando o grafico nao e estimavel. O HTML do relatorio permanece inalterado.
+- `js/analysis.js`: novo helper `rasterizeSvgToPngBase64` (Blob SVG -> `Image` -> canvas 2x, fundo branco, limite de dimensao) e `exportZip` passou a gravar `charts/primary_means.png`. Em falha de rasterizacao, grava `primary_means.svg` como fallback sem interromper o ZIP.
+- Nenhuma mudanca em schema, motor Python, contrato de analise, IndexedDB ou backup: resultados de analise continuam apenas em memoria e sao recalculados a cada execucao.
+
+### Versionamento
+
+- `APP_VERSION`, `package.json` e `app.version` (PT/EN): `1.0.0` -> `1.0.1`.
+- Shell offline: `cometquant-shell-v27` -> `cometquant-shell-v28` (`service-worker.js` e `js/science-package.js`).
+
+### Testes previstos/executados
+
+- `tests/unit/export.test.js`: SVG standalone com `xmlns`, titulo e barras; retorno vazio sem comparacoes.
+- `tests/integration/persistence.test.js`: `primary_means.png` na lista de arquivos do pacote.
+- `tests/e2e/analysis-flow.spec.js`: ZIP real contem `charts/primary_means.png` com assinatura PNG e dimensoes 1800x1040, em Chromium e WebKit.
+
 ## Arquivos de referencia
 
 - `README.md`
@@ -820,7 +844,7 @@ Continuidade de 16/09/2026 (indicador de viabilidade celular):
 - A continuidade atual inclui schema 7 (indicador simples de viabilidade celular por experimento, `not-analyzed`/`above-75`, editavel a qualquer momento pelo resumo) com historico auditavel de correcoes de laminas, importacao XLSX legada com classificacao explicita de tratamentos, score por total efetivamente contado, desenho de genotoxicidade/antigenotoxicidade, selecao transitoria de repeticoes, validacao automatica do desenho antes de qualquer teste (>=3 experimentos independentes), ANOVA em blocos como apendice tecnico, comparacoes planejadas com ajuste de Dunnett (IC simultaneo, validado contra R `multcomp::glht`), resposta separada do controle positivo, Page L como unico teste padrao de tendencia, diagnosticos de robustez (residuos, Q-Q, influencia leave-one-block-out) e uma tabela de interpretacao orientativa de 5 linhas. Contrato cientifico `analysisSchemaVersion: 4`; `validation.viabilityDataAvailable` reflete o novo indicador, mas viabilidade continua fora do criterio essencial de validade (que depende so do controle positivo). Friedman, transformacao arcsine-sqrt e regressao linear de dose saem do contrato/relatorio padrao mas o codigo Python permanece no arquivo, dormente.
 - A fixture `tests/reference/v2/` (ANOVA/controle/Page L) e a nova `tests/reference/v3/` (Dunnett, mesmos dados) foram validadas com calculos SciPy independentes do motor, com R real (`multcomp::glht` para v3) e com execucao real no Pyodide via Playwright.
 - Contagens aceitas usam pulso tatil de 30 ms e clique sonoro opcional de 25 ms; as preferencias sao independentes e falhas dessas APIs nao interferem no autosave.
-- A primeira versao publica da aplicacao e `1.0.0`; ela preserva a funcionalidade da serie interna encerrada em `2.4.0`. O shell offline usa `cometquant-shell-v27`.
+- A primeira versao publica da aplicacao e `1.0.0`; a versao atual e `1.0.1`, que preserva a funcionalidade da serie interna encerrada em `2.4.0` e adiciona o PNG do grafico de medias primarias ao pacote de analise. O shell offline usa `cometquant-shell-v28`.
 - **Bug real encontrado pelo usuario em producao (GitHub Pages) apos o deploy da v4, corrigido em 2.3.1**: uma aba que ja tinha visitado o app sob um Service Worker antigo, e que passou pela atualizacao em segundo plano durante a sessao, podia ficar com `js/analysis.js` antigo (em memoria, esperando `analysisSchemaVersion` antigo) buscando o motor Python atraves do Service Worker ja trocado para a versao nova -- produzindo "O motor cientifico retornou uma versao de resultado incompativel." Nao reproduzia localmente via Live Server porque ali normalmente nao havia Service Worker antigo registrado. Corrigido em `index.html` com um listener de `controllerchange` que forca `location.reload()` quando a troca de controlador substitui um controlador que a aba ja tinha (nao na primeira ativacao de uma instalacao nova), garantindo que todo o pacote de arquivos de uma mesma sessao venha de uma unica versao do shell.
 - A implementacao possui validacao estatistica automatizada independente para o protocolo v4 (SciPy + R real via `multcomp`), alem de 62 cenarios E2E reais em Chromium e WebKit executando o motor Python dentro do Pyodide verdadeiro, mas ainda nao deve ser tratada como software validado para uso regulatorio ou producao critica -- a revisao estatistica externa citada no documento de origem continua pendente.
 - Ha CI automatizada e matriz Chromium/WebKit, mas ainda nao ha politica formal de deploy, validacao em Safari/iOS real ou protocolo cientifico revisado externamente. O workflow de CI ganhou um passo de instalacao do pacote R `multcomp` antes de validar `tests/reference/v3/`.

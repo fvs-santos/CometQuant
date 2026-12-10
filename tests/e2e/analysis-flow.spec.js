@@ -203,10 +203,16 @@ test('runs the extracted Python engine in Pyodide with reference results', async
     'data/analysis.json', 'data/study_design.csv', 'data/population.csv', 'data/validation.csv', 'data/block_anova.csv',
     'data/primary_comparisons.csv', 'data/control_response.csv', 'data/trend.csv',
     'data/diagnostics_residuals.csv', 'data/diagnostics_influence.csv', 'data/interpretation.csv', 'data/slide_corrections.csv',
-    'charts/block_scores.png', 'charts/primary_differences.png', 'charts/class_distribution.png'
+    'charts/block_scores.png', 'charts/primary_differences.png', 'charts/class_distribution.png', 'charts/primary_means.png'
   ]) {
     expect(archivedNames.some(name => name.endsWith(suffix))).toBe(true)
   }
+  const primaryMeansEntry = archive.file(archivedNames.find(name => name.endsWith('charts/primary_means.png')))
+  expect(primaryMeansEntry).not.toBeNull()
+  const primaryMeansPng = await primaryMeansEntry.async('nodebuffer')
+  expect(primaryMeansPng.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  expect(primaryMeansPng.readUInt32BE(16)).toBe(1800)
+  expect(primaryMeansPng.readUInt32BE(20)).toBe(1040)
   const archiveBaseName = download.suggestedFilename().replace(/\.zip$/i, '')
   const reportName = reportDownload.suggestedFilename()
   expect(reportName).toBe(`${archiveBaseName}_report.html`)
@@ -259,7 +265,7 @@ test('runs the extracted Python engine in Pyodide with reference results', async
   await expect(reportPage.locator('.column-chart .dunnett-marker')).toHaveCount(analysisJson.primaryComparisons.comparisons.filter(row => row.increaseDetected).length)
   await expect(reportPage.locator('.column-chart .sr-only')).toContainText('experimentos independentes')
   await expect(reportPage.locator('.report-footer')).toContainText('analysis-reference')
-  await expect(reportPage.locator('.report-footer')).toContainText('1.0.0')
+  await expect(reportPage.locator('.report-footer')).toContainText('1.0.1')
   const indexLinks = reportPage.locator('.report-index a')
   expect(await indexLinks.count()).toBeGreaterThan(10)
   for (let index = 0; index < await indexLinks.count(); index += 1) {

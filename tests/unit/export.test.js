@@ -254,7 +254,7 @@ describe('safe exports', () => {
     expect(html).not.toContain('<img src=x onerror=alert(1)>')
     expect(html.indexOf('Available replicates')).toBeLessThan(html.indexOf('Included primary blocks'))
     expect(html.indexOf('Selection rationale')).toBeLessThan(html.indexOf('Excluded primary blocks'))
-    expect(exporter.APP_VERSION).toBe('1.0.0')
+    expect(exporter.APP_VERSION).toBe('1.0.1')
   })
 
   it('escapes HTML payloads in reports', () => {
@@ -514,6 +514,20 @@ describe('safe exports', () => {
     expect(chart.querySelector('.sr-only').textContent).toContain('0,05')
     const dispersionRow = [...document.querySelectorAll('#dispersion tbody tr')].find(row => row.cells[0].textContent === 'Compound 5 uM')
     expect([...dispersionRow.cells].map(cell => cell.textContent)).toEqual(['Compound 5 uM', '30,00', 'Não estimável', 'Não estimável', '1'])
+  })
+
+  it('builds a standalone primary column SVG suitable for PNG rasterization', () => {
+    const { data, analysis } = reportScenario()
+    const svg = exporter.buildPrimaryColumnChartSvg(data, analysis, 'pt')
+    expect(svg.startsWith('<svg ')).toBe(true)
+    expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"')
+    expect(svg).toContain('width="900" height="520"')
+    expect(svg).toContain('viewBox="0 0 900 520"')
+    expect(svg).toContain('id="column-chart-title"')
+    expect(svg).toContain('class="column-bar"')
+    expect(svg).not.toContain('<div class="column-chart">')
+    analysis.primaryComparisons.performed = false
+    expect(exporter.buildPrimaryColumnChartSvg(data, analysis, 'pt')).toBe('')
   })
 
   it('keeps many primary columns readable with a scrollable dynamic width', () => {

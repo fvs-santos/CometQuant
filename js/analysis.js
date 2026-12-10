@@ -953,6 +953,53 @@ function shareSlideEditHistory() {
 }
 
 
+function svgViewBoxDimensions(svgMarkup) {
+  const match = /viewBox="0 0 ([0-9.]+) ([0-9.]+)"/.exec(svgMarkup)
+  if (!match) return null
+  const width = Number(match[1])
+  const height = Number(match[2])
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0 ? { width, height } : null
+}
+
+
+async function rasterizeSvgToPngBase64(svgMarkup, scale = 2) {
+  const dimensions = svgViewBoxDimensions(svgMarkup)
+  if (!dimensions || typeof document === 'undefined' || typeof Image === 'undefined') return ''
+  const maxDimension = 4096
+  const factor = Math.max(1, Math.min(scale, maxDimension / Math.max(dimensions.width, dimensions.height)))
+  const width = Math.round(dimensions.width * factor)
+  const height = Math.round(dimensions.height * factor)
+  const documentNode = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml')
+  const root = documentNode.documentElement
+  if (!root || root.nodeName.toLowerCase() !== 'svg') return ''
+  root.setAttribute('width', String(width))
+  root.setAttribute('height', String(height))
+  const serialized = new XMLSerializer().serializeToString(root)
+  const url = URL.createObjectURL(new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' }))
+  try {
+    const image = new Image()
+    await new Promise((resolve, reject) => {
+      image.onload = resolve
+      image.onerror = () => reject(new Error('svg-rasterization-failed'))
+      image.src = url
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('canvas-unavailable')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, width, height)
+    context.drawImage(image, 0, 0, width, height)
+    const dataUrl = canvas.toDataURL('image/png')
+    const prefix = 'data:image/png;base64,'
+    return dataUrl.startsWith(prefix) ? dataUrl.slice(prefix.length) : ''
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+
 async function exportZip() {
   if (!hasCurrentAnalysisResults()) return
   if (hasPendingSlides(currentExperiment)) return alert(t('alert.blindingActive'))
@@ -986,6 +1033,17 @@ async function exportZip() {
     if (CometQuantExport.validPngBase64(analysisResults.charts?.scores)) charts.file('block_scores.png', analysisResults.charts.scores, { base64: true })
     if (CometQuantExport.validPngBase64(analysisResults.charts?.differences)) charts.file('primary_differences.png', analysisResults.charts.differences, { base64: true })
     if (CometQuantExport.validPngBase64(analysisResults.charts?.classes)) charts.file('class_distribution.png', analysisResults.charts.classes, { base64: true })
+    const primaryMeansSvg = CometQuantExport.buildPrimaryColumnChartSvg(currentExperiment, analysisResults, currentLanguage)
+    if (primaryMeansSvg) {
+      let primaryMeansPng = ''
+      try {
+        primaryMeansPng = await rasterizeSvgToPngBase64(primaryMeansSvg)
+      } catch (error) {
+        console.warn('Primary means chart rasterization failed:', error)
+      }
+      if (CometQuantExport.validPngBase64(primaryMeansPng)) charts.file('primary_means.png', primaryMeansPng, { base64: true })
+      else charts.file('primary_means.svg', primaryMeansSvg)
+    }
     const zipBlob = await zip.generateAsync({ type: 'blob' })
     downloadFile(zipBlob, `${baseName}.zip`, 'application/zip', true)
   } catch (error) {

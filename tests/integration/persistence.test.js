@@ -43,7 +43,7 @@ describe('browser-facing contracts', () => {
     for (const filename of ['raw_slides.csv', 'replicate_scores.csv', 'population.csv', 'validation.csv', 'block_anova.csv', 'primary_comparisons.csv', 'control_response.csv', 'trend.csv', 'diagnostics_residuals.csv', 'diagnostics_influence.csv', 'interpretation.csv', 'study_design.csv', 'analysis.json']) {
       expect(analysis).toContain(`'${filename}'`)
     }
-    for (const filename of ['block_scores.png', 'primary_differences.png', 'class_distribution.png']) {
+    for (const filename of ['block_scores.png', 'primary_differences.png', 'class_distribution.png', 'primary_means.png']) {
       expect(analysis).toContain(`'${filename}'`)
     }
   })
