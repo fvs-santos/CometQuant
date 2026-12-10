@@ -41,6 +41,16 @@ on Safari and real iOS hardware.
 `npm ci` copies JSZip to `vendor/` so ZIP exports work in static deployments.
 Use `npx http-server . -p 4173 -c-1` to run the application locally.
 
+## Extracting Report Images
+
+[`tools/report-image-extractor.html`](tools/report-image-extractor.html) is a
+single-file, offline utility for reports that have already been exported.
+Download the file, open it in any modern browser and select a CometQuant HTML
+report. The tool extracts the embedded PNG charts and converts the inline SVG
+charts to PNG using the browser's canvas, then offers individual downloads or a
+single ZIP. No installation, server or network access is required; the report
+is processed entirely in the browser and never uploaded.
+
 ## Architecture
 
 - `index.html` and `css/style.css`: static application shell and responsive UI.

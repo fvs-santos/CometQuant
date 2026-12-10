@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CometQuant — Extrator de imagens do relatório</title>
+<style>
+:root{color-scheme:light;--ink:#17202a;--muted:#56657a;--line:#cbd5e1;--soft:#f4f7fb;--blue:#155b8f;--blue-dark:#0f456d;--ok:#176b43;--warn:#815600;--bad:#962f2f;--shadow:0 10px 30px rgba(15,69,109,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:linear-gradient(180deg,#eef4fa 0%,#f8fbfe 48%,#eef4fa 100%);min-height:100vh;line-height:1.45}
+.app{max-width:960px;margin:0 auto;padding:28px 18px 48px}
+header h1{font-size:clamp(1.4rem,4vw,2rem);margin:0 0 6px;color:var(--blue)}
+header p{margin:0 0 8px;color:var(--muted)}
+.privacy{font-size:.9rem;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.drop-zone{position:relative;margin:22px 0 12px;padding:34px 18px;text-align:center;border:2px dashed #8fb3cc;border-radius:16px;background:rgba(255,255,255,.8);transition:border-color .15s,background .15s}
+.drop-zone:hover,.drop-zone:focus-within,.drop-zone.active{border-color:var(--blue);background:#fff}
+.drop-zone p{margin:0 0 4px;pointer-events:none}
+.drop-title{font-weight:700;color:var(--blue)}
+.drop-hint{color:var(--muted);font-size:.92rem}
+.file-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#status{min-height:1.4em;margin:8px 0 18px;font-weight:600;color:var(--muted)}
+#status[data-kind="success"]{color:var(--ok)}
+#status[data-kind="warning"]{color:var(--warn)}
+#status[data-kind="error"]{color:var(--bad)}
+#results[hidden]{display:none}
+.results-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.results-header h2{margin:0;color:var(--blue);font-size:1.15rem}
+button{font:inherit;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 14px;cursor:pointer}
+button:hover{background:var(--soft)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+button.primary:hover{background:var(--blue-dark)}
+.image-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.image-card{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:var(--shadow)}
+.image-card img{width:100%;height:160px;object-fit:contain;background:var(--soft);border-radius:9px;border:1px solid var(--line)}
+.image-info h3{font-size:.95rem;margin:0 0 4px;word-break:break-word}
+.meta{margin:0 0 10px;color:var(--muted);font-size:.83rem}
+.download-one{width:100%}
+footer{margin-top:30px;color:var(--muted);font-size:.82rem}
+@media (max-width:520px){.app{padding:18px 12px 36px}.image-card img{height:130px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1 id="app-title">Extrator de imagens do relatório</h1>
+    <p id="app-subtitle">Extraia os PNGs e converta os gráficos SVG de um relatório HTML do CometQuant.</p>
+    <p class="privacy" id="privacy-note">Processamento 100% local: o relatório não é enviado para nenhum servidor.</p>
+  </header>
+
+  <section class="drop-zone" id="drop-zone">
+    <p class="drop-title" id="drop-title">Arraste o relatório .html aqui</p>
+    <p class="drop-hint" id="drop-hint">ou clique para selecionar o arquivo</p>
+    <input id="report-file" class="file-input" type="file" accept=".html,text/html" aria-label="Selecionar relatório HTML">
+  </section>
+
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section id="results" hidden>
+    <div class="results-header">
+      <h2 id="results-title">Imagens encontradas</h2>
+      <button type="button" id="download-all" class="primary" disabled>Baixar todas (.zip)</button>
+    </div>
+    <div id="image-list" class="image-list"></div>
+  </section>
+
+  <footer><p id="footer-note">Funciona offline. Compatível com navegadores modernos em desktop e celular.</p></footer>
+</main>
+<script>
+(function () {
+  'use strict'
+
+  const isPt = (navigator.language || 'en').toLowerCase().indexOf('pt') === 0
+  const strings = isPt ? {
+    title: 'Extrator de imagens do relatório',
+    subtitle: 'Extraia os PNGs e converta os gráficos SVG de um relatório HTML do CometQuant.',
+    privacy: 'Processamento 100% local: o relatório não é enviado para nenhum servidor.',
+    dropTitle: 'Arraste o relatório .html aqui',
+    dropHint: 'ou clique para selecionar o arquivo',
+    fileAria: 'Selecionar relatório HTML',
+    resultsTitle: 'Imagens encontradas',
+    downloadAll: 'Baixar todas (.zip)',
+    downloadOne: 'Baixar PNG',
+    footer: 'Funciona offline. Compatível com navegadores modernos em desktop e celular.',
+    reading: 'Lendo o relatório…',
+    extracting: 'Extraindo {count} candidato(s)…',
+    done: '{count} imagem(ns) pronta(s) para download.',
+    doneWarnings: '{count} imagem(ns) pronta(s), com {warnings} aviso(s).',
+    noneFound: 'Nenhum PNG embutido ou SVG encontrado neste arquivo.',
+    noneExtracted: 'Nenhuma imagem pôde ser extraída.',
+    tooLarge: 'Arquivo muito grande (limite de 50 MB).',
+    readFailed: 'Não foi possível ler o arquivo.',
+    parseFailed: 'Não foi possível interpretar o HTML.',
+    zipFailed: 'Falha ao gerar o ZIP.',
+    embedded: 'PNG embutido',
+    vector: 'SVG convertido'
+  } : {
+    title: 'Report image extractor',
+    subtitle: 'Extract PNGs and convert SVG charts from a CometQuant HTML report.',
+    privacy: '100% local processing: the report is never uploaded to any server.',
+    dropTitle: 'Drop the .html report here',
+    dropHint: 'or click to select the file',
+    fileAria: 'Select an HTML report',
+    resultsTitle: 'Images found',
+    downloadAll: 'Download all (.zip)',
+    downloadOne: 'Download PNG',
+    footer: 'Works offline. Compatible with modern desktop and mobile browsers.',
+    reading: 'Reading the report…',
+    extracting: 'Extracting {count} candidate(s)…',
+    done: '{count} image(s) ready to download.',
+    doneWarnings: '{count} image(s) ready, with {warnings} warning(s).',
+    noneFound: 'No embedded PNG or inline SVG found in this file.',
+    noneExtracted: 'No image could be extracted.',
+    tooLarge: 'File too large (50 MB limit).',
+    readFailed: 'Could not read the file.',
+    parseFailed: 'Could not parse the HTML.',
+    zipFailed: 'Could not build the ZIP.',
+    embedded: 'Embedded PNG',
+    vector: 'Converted SVG'
+  }
+
+  const byId = id => document.getElementById(id)
+  byId('app-title').textContent = strings.title
+  byId('app-subtitle').textContent = strings.subtitle
+  byId('privacy-note').textContent = strings.privacy
+  byId('drop-title').textContent = strings.dropTitle
+  byId('drop-hint').textContent = strings.dropHint
+  byId('report-file').setAttribute('aria-label', strings.fileAria)
+  byId('results-title').textContent = strings.resultsTitle
+  byId('download-all').textContent = strings.downloadAll
+  byId('footer-note').textContent = strings.footer
+  document.title = isPt ? 'CometQuant — Extrator de imagens do relatório' : 'CometQuant — Report image extractor'
+
+  const dropZone = byId('drop-zone')
+  const fileInput = byId('report-file')
+  const status = byId('status')
+  const results = byId('results')
+  const imageList = byId('image-list')
+  const downloadAll = byId('download-all')
+  const state = { items: [], urls: [], reportName: 'relatorio' }
+
+  function setStatus(message, kind) {
+    status.textContent = message
+    if (kind) status.dataset.kind = kind
+    else status.removeAttribute('data-kind')
+  }
+
+  function reset() {
+    state.urls.forEach(url => URL.revokeObjectURL(url))
+    state.urls = []
+    state.items = []
+    imageList.replaceChildren()
+    results.hidden = true
+    downloadAll.disabled = true
+    setStatus('')
+  }
+
+  function readFileText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(reader.error || new Error('read-failed'))
+      reader.readAsText(file)
+    })
+  }
+
+  function textOf(value) {
+    return String(value || '').replace(/\s+/g, ' ').trim()
+  }
+
+  function sanitizeName(value, fallback) {
+    const clean = String(value || '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 80)
+    return clean || fallback
+  }
+
+  function uniqueName(name, used) {
+    const count = used.get(name) || 0
+    used.set(name, count + 1)
+    if (count === 0) return name
+    const dot = name.lastIndexOf('.')
+    const base = dot > 0 ? name.slice(0, dot) : name
+    const extension = dot > 0 ? name.slice(dot) : ''
+    return `${base}_${count + 1}${extension}`
+  }
+
+  function base64ToBytes(value) {
+    const binary = atob(value)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+    return bytes
+  }
+
+  function isPng(bytes) {
+    return bytes.length >= 8 &&
+      bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  }
+
+  function readUint32(bytes, offset) {
+    return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0
+  }
+
+  function formatBytes(value) {
+    if (!Number.isFinite(value) || value < 0) return '-'
+    if (value < 1024) return `${value} B`
+    const units = ['KB', 'MB', 'GB']
+    let size = value / 1024
+    let index = 0
+    while (size >= 1024 && index < units.length - 1) {
+      size /= 1024
+      index += 1
+    }
+    return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[index]}`
+  }
+
+  function nameForImage(img) {
+    const figure = img.closest ? img.closest('figure') : null
+    const caption = figure ? figure.querySelector('figcaption') : null
+    return textOf(caption && caption.textContent) || textOf(img.getAttribute('alt')) || textOf(img.getAttribute('title'))
+  }
+
+  function nameForSvg(svg) {
+    const title = svg.querySelector('title')
+    const figure = svg.closest ? svg.closest('figure') : null
+    const caption = figure ? figure.querySelector('figcaption') : null
+    const section = svg.closest ? svg.closest('section') : null
+    const heading = section ? section.querySelector('h2, h3') : null
+    return textOf(title && title.textContent) || textOf(svg.getAttribute('aria-label')) || textOf(caption && caption.textContent) || textOf(heading && heading.textContent)
+  }
+
+  function extractEmbeddedPng(img) {
+    const source = (img.getAttribute('src') || '').trim()
+    const match = /^data:image\/png;base64,/i.exec(source)
+    if (!match) return null
+    const payload = source.slice(match[0].length).replace(/\s+/g, '')
+    if (!payload) return null
+    let bytes
+    try {
+      bytes = base64ToBytes(payload)
+    } catch (error) {
+      return null
+    }
+    if (!isPng(bytes) || bytes.length < 24) return null
+    return {
+      name: `${sanitizeName(nameForImage(img), 'imagem')}.png`,
+      bytes,
+      width: readUint32(bytes, 16),
+      height: readUint32(bytes, 20),
+      source: 'embedded'
+    }
+  }
+
+  function svgDimensions(svg) {
+    const viewBox = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
+    if (viewBox.length === 4 && viewBox.every(Number.isFinite) && viewBox[2] > 0 && viewBox[3] > 0) {
+      return { width: viewBox[2], height: viewBox[3] }
+    }
+    const width = Number(svg.getAttribute('width'))
+    const height = Number(svg.getAttribute('height'))
+    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+      return { width, height }
+    }
+    return null
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const image = new Image()
+      image.onload = () => resolve(image)
+      image.onerror = () => reject(new Error('image-load-failed'))
+      image.src = url
+    })
+  }
+
+  async function rasterizeSvg(svg) {
+    const clone = svg.cloneNode(true)
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const dimensions = svgDimensions(clone)
+    if (!dimensions) return null
+    const factor = Math.max(1, Math.min(2, 4096 / Math.max(dimensions.width, dimensions.height)))
+    const width = Math.max(1, Math.round(dimensions.width * factor))
+    const height = Math.max(1, Math.round(dimensions.height * factor))
+    clone.setAttribute('width', String(width))
+    clone.setAttribute('height', String(height))
+    const markup = new XMLSerializer().serializeToString(clone)
+    const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }))
+    state.urls.push(url)
+    const image = await loadImage(url)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, width, height)
+    context.drawImage(image, 0, 0, width, height)
+    const dataUrl = canvas.toDataURL('image/png')
+    const prefix = 'data:image/png;base64,'
+    if (!dataUrl.startsWith(prefix)) return null
+    const bytes = base64ToBytes(dataUrl.slice(prefix.length))
+    if (!isPng(bytes)) return null
+    return {
+      name: `${sanitizeName(nameForSvg(svg), 'grafico')}.png`,
+      bytes,
+      width,
+      height,
+      source: 'vector'
+    }
+  }
+
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = name
+    anchor.rel = 'noopener'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256)
+    for (let index = 0; index < 256; index += 1) {
+      let value = index
+      for (let bit = 0; bit < 8; bit += 1) {
+        value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1)
+      }
+      table[index] = value >>> 0
+    }
+    return table
+  })()
+
+  function crc32(bytes) {
+    let value = 0xffffffff
+    for (let index = 0; index < bytes.length; index += 1) {
+      value = CRC_TABLE[(value ^ bytes[index]) & 0xff] ^ (value >>> 8)
+    }
+    return (value ^ 0xffffffff) >>> 0
+  }
+
+  function dosDateTime(date) {
+    const time = ((date.getHours() & 0x1f) << 11) | ((date.getMinutes() & 0x3f) << 5) | ((Math.floor(date.getSeconds() / 2)) & 0x1f)
+    const day = (((date.getFullYear() - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f)
+    return { time, day }
+  }
+
+  function concatBytes(chunks) {
+    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+    const result = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      result.set(chunk, offset)
+      offset += chunk.length
+    }
+    return result
+  }
+
+  function buildZip(entries) {
+    const encoder = new TextEncoder()
+    const { time, day } = dosDateTime(new Date())
+    const localChunks = []
+    const centralChunks = []
+    let offset = 0
+    entries.forEach(entry => {
+      const nameBytes = encoder.encode(entry.name)
+      const data = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes)
+      const checksum = crc32(data)
+      const local = new Uint8Array(30 + nameBytes.length)
+      const localView = new DataView(local.buffer)
+      localView.setUint32(0, 0x04034b50, true)
+      localView.setUint16(4, 20, true)
+      localView.setUint16(6, 0x0800, true)
+      localView.setUint16(8, 0, true)
+      localView.setUint16(10, time, true)
+      localView.setUint16(12, day, true)
+      localView.setUint32(14, checksum, true)
+      localView.setUint32(18, data.length, true)
+      localView.setUint32(22, data.length, true)
+      localView.setUint16(26, nameBytes.length, true)
+      localView.setUint16(28, 0, true)
+      local.set(nameBytes, 30)
+      localChunks.push(local, data)
+
+      const central = new Uint8Array(46 + nameBytes.length)
+      const centralView = new DataView(central.buffer)
+      centralView.setUint32(0, 0x02014b50, true)
+      centralView.setUint16(4, 20, true)
+      centralView.setUint16(6, 20, true)
+      centralView.setUint16(8, 0x0800, true)
+      centralView.setUint16(10, 0, true)
+      centralView.setUint16(12, time, true)
+      centralView.setUint16(14, day, true)
+      centralView.setUint32(16, checksum, true)
+      centralView.setUint32(20, data.length, true)
+      centralView.setUint32(24, data.length, true)
+      centralView.setUint16(28, nameBytes.length, true)
+      centralView.setUint16(30, 0, true)
+      centralView.setUint16(32, 0, true)
+      centralView.setUint16(34, 0, true)
+      centralView.setUint16(36, 0, true)
+      centralView.setUint32(38, 0, true)
+      centralView.setUint32(42, offset, true)
+      central.set(nameBytes, 46)
+      centralChunks.push(central)
+      offset += local.length + data.length
+    })
+    const centralSize = centralChunks.reduce((sum, chunk) => sum + chunk.length, 0)
+    const end = new Uint8Array(22)
+    const endView = new DataView(end.buffer)
+    endView.setUint32(0, 0x06054b50, true)
+    endView.setUint16(4, 0, true)
+    endView.setUint16(6, 0, true)
+    endView.setUint16(8, entries.length, true)
+    endView.setUint16(10, entries.length, true)
+    endView.setUint32(12, centralSize, true)
+    endView.setUint32(16, offset, true)
+    endView.setUint16(20, 0, true)
+    return concatBytes(localChunks.concat(centralChunks, [end]))
+  }
+
+  function renderResults() {
+    imageList.replaceChildren()
+    state.items.forEach(item => {
+      const card = document.createElement('article')
+      card.className = 'image-card'
+
+      const previewUrl = URL.createObjectURL(new Blob([item.bytes], { type: 'image/png' }))
+      state.urls.push(previewUrl)
+      const preview = document.createElement('img')
+      preview.src = previewUrl
+      preview.alt = item.name
+      preview.loading = 'lazy'
+
+      const info = document.createElement('div')
+      info.className = 'image-info'
+      const name = document.createElement('h3')
+      name.textContent = item.name
+      const meta = document.createElement('p')
+      meta.className = 'meta'
+      meta.textContent = `${item.width} × ${item.height} px · ${formatBytes(item.bytes.length)} · ${item.source === 'vector' ? strings.vector : strings.embedded}`
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'download-one'
+      button.textContent = strings.downloadOne
+      button.addEventListener('click', () => downloadBlob(new Blob([item.bytes], { type: 'image/png' }), item.name))
+
+      info.append(name, meta, button)
+      card.append(preview, info)
+      imageList.appendChild(card)
+    })
+    results.hidden = false
+    downloadAll.disabled = state.items.length === 0
+  }
+
+  async function handleFile(file) {
+    reset()
+    state.reportName = file.name || 'relatorio'
+    if (file.size > 50 * 1024 * 1024) {
+      setStatus(strings.tooLarge, 'error')
+      return
+    }
+    setStatus(strings.reading)
+    let source
+    try {
+      source = await readFileText(file)
+    } catch (error) {
+      setStatus(strings.readFailed, 'error')
+      return
+    }
+    let parsed
+    try {
+      parsed = new DOMParser().parseFromString(source, 'text/html')
+    } catch (error) {
+      setStatus(strings.parseFailed, 'error')
+      return
+    }
+    const candidates = Array.from(parsed.querySelectorAll('img, svg'))
+    if (!candidates.length) {
+      setStatus(strings.noneFound, 'warning')
+      return
+    }
+    setStatus(strings.extracting.replace('{count}', String(candidates.length)))
+    const items = []
+    const usedNames = new Map()
+    let warnings = 0
+    for (const node of candidates) {
+      let item = null
+      if (node.tagName.toLowerCase() === 'img') {
+        item = extractEmbeddedPng(node)
+      } else {
+        try {
+          item = await rasterizeSvg(node)
+          if (!item) warnings += 1
+        } catch (error) {
+          warnings += 1
+        }
+      }
+      if (!item) continue
+      item.name = uniqueName(item.name, usedNames)
+      items.push(item)
+    }
+    if (!items.length) {
+      setStatus(strings.noneExtracted, 'warning')
+      return
+    }
+    state.items = items
+    renderResults()
+    const message = (warnings ? strings.doneWarnings : strings.done)
+      .replace('{count}', String(items.length))
+      .replace('{warnings}', String(warnings))
+    setStatus(message, 'success')
+  }
+
+  ;['dragenter', 'dragover'].forEach(name => dropZone.addEventListener(name, event => {
+    event.preventDefault()
+    dropZone.classList.add('active')
+  }))
+  ;['dragleave', 'dragend', 'drop'].forEach(name => dropZone.addEventListener(name, event => {
+    event.preventDefault()
+    if (name !== 'drop') dropZone.classList.remove('active')
+  }))
+  dropZone.addEventListener('drop', event => {
+    dropZone.classList.remove('active')
+    const file = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files[0] : null
+    if (file) handleFile(file)
+  })
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0]
+    fileInput.value = ''
+    if (file) handleFile(file)
+  })
+  downloadAll.addEventListener('click', () => {
+    if (!state.items.length) return
+    try {
+      const zip = buildZip(state.items.map(item => ({ name: item.name, bytes: item.bytes })))
+      const base = sanitizeName(state.reportName.replace(/\.html?$/i, ''), 'relatorio')
+      downloadBlob(new Blob([zip], { type: 'application/zip' }), `${base}_imagens.zip`)
+    } catch (error) {
+      setStatus(strings.zipFailed, 'error')
+    }
+  })
+})()
+</script>
+</body>
+</html>
